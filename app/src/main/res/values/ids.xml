@@ -1,0 +1,9 @@
+<resources>
+    <item type="id" name="server_url" />
+    <item type="id" name="username" />
+    <item type="id" name="password" />
+    <item type="id" name="sign_in" />
+    <item type="id" name="screen_title" />
+    <item type="id" name="search_query" />
+    <item type="id" name="play_book" />
+</resources>
