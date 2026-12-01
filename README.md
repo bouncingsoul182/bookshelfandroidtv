@@ -1,21 +1,38 @@
 # Bookshelf TV
 
-A native, remote-first Android TV client for [Audiobookshelf](https://www.audiobookshelf.org/). Android TV / Google TV, Android 8.0 or newer. Uses your existing server, username, password, libraries, and listening history. Independent project; not affiliated with Audiobookshelf.
+Listen to your [Audiobookshelf](https://www.audiobookshelf.org/) library on Android TV or Google TV. Browse your books and series with the remote, pick up where you left off, and use chapters, bookmarks, playback speed, and a sleep timer.
 
-## Install
+[**Download the APK from the latest release**](https://github.com/bouncingsoul182/bookshelfandroidtv/releases/latest)
 
-Build the debug APK below, then sideload `app/build/outputs/apk/debug/app-debug.apk` onto your TV:
+**You’ll need:** Android TV or Google TV running Android 8.0 or later, and a username and password for an existing Audiobookshelf server. Bookshelf TV is an independent app and does not host audiobooks.
+
+## Install on your TV
+
+1. Open the [latest release](https://github.com/bouncingsoul182/bookshelfandroidtv/releases/latest). Under **Assets**, download the `.apk` file, not the source code archives. No build or Android Studio required.
+2. Transfer the APK to your TV with a USB drive or a file-transfer app. Open it on the TV with an app that can install APKs. If Android asks, allow that app to **Install unknown apps**. You can turn that permission off again after installation.
+3. Open **Bookshelf TV** from your TV’s apps list. Enter your full Audiobookshelf URL (including any path, such as `https://books.example.com/audiobookshelf`), then sign in with your Audiobookshelf username and password.
+
+**Updating from the GitHub v1.0.0 preview?** Uninstall it before installing v1.1.0. The APKs use different signing keys, so Android won’t install the new one over the old one. You’ll need to sign in again; listening progress already synced to your server is kept.
+
+<details>
+<summary>Install with ADB instead</summary>
+
+Install [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools), then enable developer options and network or wireless debugging on the TV. If the TV shows a pairing code, run `adb pair TV_IP:PAIRING_PORT` and enter that code. Use the connection port, which may be different from the pairing port, below.
 
 ```sh
-adb connect YOUR_TV_ADDRESS
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb connect TV_IP:PORT
+adb install -r "PATH_TO_DOWNLOADED_APK"
 ```
 
-Enable developer options and network/USB debugging on the TV first. Open **Bookshelf TV** from the TV launcher. Enter your server URL (including its reverse-proxy subpath, if any), username, and password. This is a native username/password client; browser-only OpenID/SSO sign-in is not supported. A server configured to allow only SSO must enable local authentication for this client.
+</details>
 
-Use HTTPS with a trusted certificate. Explicit HTTP addresses are supported for local networks but transmit credentials and audio unencrypted. Self-signed TLS certificates are not bypassed. Passwords are never saved; session tokens are encrypted using Android Keystore, excluded from backups, and refreshed when the server supports refresh tokens.
+## Sign-in and streaming
 
-### Test on an Android TV emulator
+- **Sign-in:** Use an Audiobookshelf username and password. Browser-based single sign-on (SSO) isn’t supported; a server that only allows SSO must also enable local authentication.
+- **Connection:** Use HTTPS with a trusted certificate. For a server on your home network, use its LAN address rather than `localhost`; plain HTTP sends your credentials and audio unencrypted.
+- **Listening:** Progress and completion sync with Audiobookshelf. Books are streamed, so offline downloads aren’t available.
+
+## Test on an Android TV emulator
 
 1. Download the APK from [GitHub Releases](https://github.com/bouncingsoul182/bookshelfandroidtv/releases).
 2. In [Android Studio](https://developer.android.com/studio), open **More Actions → Virtual Device Manager → Create device → TV**. Choose an Android TV or Google TV image (API 26 or later). Use `arm64-v8a` on an Apple silicon Mac or `x86_64` on an Intel Mac or PC. Start the virtual TV.
@@ -26,17 +43,14 @@ Use HTTPS with a trusted certificate. Explicit HTTP addresses are supported for 
 
 - **D-pad / OK:** move focus and select; highlighted borders identify focus.
 - **Back:** return to the previous page. Leaving the player keeps audio playing.
-- **Home:** personalized shelves, including Continue Listening.
-- **Library:** paginated books, sorting, and genre/narrator/tag/language filters.
-- **Series:** open a series and browse its books in sequence order.
-- **Authors / Collections / Search:** browse or find titles in the selected library.
-- **Settings:** switch libraries, refresh, or sign out.
-- **Now playing:** resume player controls. Use **Stop playback** to end playback.
-- **Player:** cover artwork sets the backdrop. OK on the large center control plays or pauses; Up from it focuses the timeline, where Left / Right seek 30 seconds. The bottom row opens chapters, bookmarks, listening speed, and the sleep timer. Remote media keys still work.
+- **Home and Library:** Continue listening, browse or filter your library, or find a book by series, author, collection, or search.
+- **Now Playing:** Press OK on Play/Pause. Press Up to focus the timeline, then Left or Right to jump 30 seconds. Chapters, bookmarks, listening speed, and the sleep timer are in the bottom row. Use **Stop playback** when you want audio to end.
 
-Listening positions and completion status use Audiobookshelf's API. The app streams audio; it does not download books for offline playback. Network failures are visible and offer retry. Listening progress is journaled locally for synchronization when connectivity returns. Another client can update your position; reopening a book starts from the server's saved position.
+Need help? [Open a GitHub issue](https://github.com/bouncingsoul182/bookshelfandroidtv/issues) with your TV model, Android version, and a description of what happened. Don’t post credentials or tokens.
 
-## Build
+## For developers
+
+### Build from source
 
 Install JDK 17, Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME`, or set `sdk.dir` in your untracked `local.properties` file.
 
@@ -47,7 +61,7 @@ Install JDK 17, Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_HOM
 
 The wrapper downloads Gradle 8.9. Android Studio can open the project directly. Debug builds are automatically signed for sideloading. For distribution, configure your own release signing key; do not distribute a debug build as a production store release.
 
-## Verification
+### Run checks
 
 Unit tests cover authentication/URL edge cases and playback timeline mapping. Android instrumentation covers actual native TV UI against an accessible Audiobookshelf server. Run against a dedicated test server/account, not a personal listening history:
 
