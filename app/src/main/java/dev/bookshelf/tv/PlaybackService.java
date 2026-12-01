@@ -402,6 +402,7 @@ public final class PlaybackService extends MediaSessionService {
     public String title() { return session == null ? "Opening your audiobook…" : session.optString("displayTitle", "Audiobook"); }
     public String author() { return session == null ? "" : session.optString("displayAuthor"); }
     public boolean isPlaying() { return player.isPlaying(); }
+    boolean intendsPlayback() { return player.getPlayWhenReady(); }
     public boolean isLoading() { return loading || (error == null && player.getPlaybackState() == Player.STATE_BUFFERING); }
     public boolean isReady() { return session != null && !loading; }
     public boolean isEnded() { return player.getPlaybackState() == Player.STATE_ENDED; }

@@ -25,7 +25,7 @@ Use HTTPS with a trusted certificate. Explicit HTTP addresses are supported for 
 - **Authors / Collections / Search:** browse or find titles in the selected library.
 - **Settings:** switch libraries, refresh, or sign out.
 - **Now playing:** resume player controls. Use **Stop playback** to end playback.
-- **Player:** play/pause, rewind/forward, seek, chapters, playback speed, sleep timer, and bookmarks. Remote media keys also control playback.
+- **Player:** cover artwork sets the backdrop. OK on the large center control plays or pauses; Up from it focuses the timeline, where Left / Right seek 30 seconds. The bottom row opens chapters, bookmarks, listening speed, and the sleep timer. Remote media keys still work.
 
 Listening positions and completion status use Audiobookshelf's API. The app streams audio; it does not download books for offline playback. Network failures are visible and offer retry. Listening progress is journaled locally for synchronization when connectivity returns. Another client can update your position; reopening a book starts from the server's saved position.
 

@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
@@ -56,6 +57,8 @@ public final class MainActivity extends Activity {
     private final List<JSONObject> libraries = new ArrayList<>();
     private String libraryId = "", libraryName = "Your library";
     private LinearLayout content, nav;
+    private final Map<String, Button> destinations = new HashMap<>();
+    private Button nowPlaying;
     private ScrollView scroll;
     private Route route;
     private int generation;
@@ -84,6 +87,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         if (!firstResume && api.isLoggedIn() && route != null && (route.kind.equals("detail") || route.kind.equals("home"))) render();
         firstResume = false;
+        updateNowPlaying();
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         remember(); if (route != null) out.putBundle("route",route.save()); super.onSaveInstanceState(out);
@@ -98,14 +102,18 @@ public final class MainActivity extends Activity {
     }
     private void loginScreen() {
         generation++; route=null; history.clear();
-        LinearLayout root = vertical(this); root.setBackgroundColor(BG); root.setGravity(Gravity.CENTER);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        LinearLayout root = vertical(this); root.setGravity(Gravity.CENTER);
+        root.setBackground(backdrop(0xff28332f));
         ScrollView loginScroll = new ScrollView(this); loginScroll.setFillViewport(true); loginScroll.addView(root);
         setContentView(loginScroll);
-        LinearLayout panel = vertical(this); panel.setPadding(dp(this,32),dp(this,20),dp(this,32),dp(this,20));
-        root.addView(panel,new LinearLayout.LayoutParams(dp(this,520),-2));
-        TextView logo=text(this,"B O O K S H E L F   /   T V",14,GOLD); panel.addView(logo,margin(this,-1,-2,0,14));
-        panel.addView(heading(this,"Your library. Your listening room.",27),margin(this,-1,-2,0,6));
-        panel.addView(text(this,"Connect to your Audiobookshelf server",14,MUTED),margin(this,-1,-2,0,16));
+        LinearLayout panel = vertical(this); panel.setPadding(dp(this,32),dp(this,24),dp(this,32),dp(this,24));
+        panel.setBackground(shape(SURFACE,20,0,this));
+        int width = Math.min(520, getResources().getConfiguration().screenWidthDp - 48);
+        root.addView(panel,new LinearLayout.LayoutParams(dp(this,width),-2));
+        panel.addView(eyebrow(this,"BOOKSHELF TV",12,GOLD),margin(this,-1,-2,0,14));
+        panel.addView(heading(this,"Your library. Your listening room.",28),margin(this,-1,-2,0,8));
+        panel.addView(text(this,"Connect to your Audiobookshelf server",15,MUTED),margin(this,-1,-2,0,18));
         EditText server=field(panel,"Server URL · https://books.example.com",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         server.setId(R.id.server_url); server.setText(api.preferences().getString("last_server", ""));
         EditText username=field(panel,"Username",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD); username.setId(R.id.username);
@@ -125,7 +133,7 @@ public final class MainActivity extends Activity {
     }
     private EditText field(LinearLayout parent,String hint,int input) {
         EditText e=new EditText(this); e.setSingleLine(true); e.setTextColor(TEXT); e.setHintTextColor(MUTED); e.setTextSize(15); e.setHint(hint); e.setInputType(input);
-        e.setPadding(dp(this,14),0,dp(this,14),0); focusable(e); parent.addView(e,margin(this,-1,46,0,10)); return e;
+        e.setPadding(dp(this,14),0,dp(this,14),0); focusable(e,BG); parent.addView(e,margin(this,-1,46,0,10)); return e;
     }
     private void bootstrap() {
         shell(); content.addView(heading(this,"Opening your library…",26));
@@ -152,26 +160,38 @@ public final class MainActivity extends Activity {
     }
     private Route homeRoute() { return new Route("home","A good place to get lost."); }
     private void shell() {
-        generation++; focusTargets.clear();
-        LinearLayout root=row(this); root.setGravity(Gravity.TOP); root.setBackgroundColor(BG);
-        root.setPadding(dp(this,26),dp(this,22),dp(this,26),dp(this,18)); setContentView(root);
-        nav=vertical(this); nav.setPadding(0,dp(this,4),dp(this,18),0); root.addView(nav,new LinearLayout.LayoutParams(dp(this,166),-1));
-        TextView brand=heading(this,"BOOKSHELF",17); brand.setTextColor(GOLD); nav.addView(brand,margin(this,-1,-2,0,0));
-        nav.addView(text(this,"AUDIOBOOKS  /  TV",10,MUTED),margin(this,-1,-2,0,24));
-        navButton("Home",() -> navigate(homeRoute(),false));
-        navButton("Library",() -> navigate(new Route("books","All audiobooks"),false));
-        navButton("Series",() -> navigate(new Route("series","Explore series"),false));
-        navButton("Authors",() -> navigate(new Route("authors","By author"),false));
-        navButton("Collections",() -> navigate(new Route("collections","Your collections"),false));
-        navButton("Search",() -> navigate(new Route("search","Find your next listen"),false));
+        generation++; focusTargets.clear(); destinations.clear();
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED);
+        boolean compact = getResources().getConfiguration().screenHeightDp < 440;
+        LinearLayout root = row(this); root.setGravity(Gravity.TOP); root.setBackground(backdrop(0xff232b2e));
+        root.setPadding(dp(this,compact?18:32),dp(this,compact?12:24),dp(this,compact?18:32),dp(this,compact?10:18));
+        setContentView(root);
+        ScrollView rail = new ScrollView(this);
+        rail.setFillViewport(true); rail.setVerticalScrollBarEnabled(false);
+        root.addView(rail,new LinearLayout.LayoutParams(dp(this,compact?138:168),-1));
+        nav=vertical(this); nav.setPadding(0,dp(this,4),dp(this,12),0); rail.addView(nav);
+        nav.addView(eyebrow(this,"BOOKSHELF",14,GOLD),margin(this,-1,-2,0,4));
+        nav.addView(eyebrow(this,"AUDIOBOOKS / TV",9,MUTED),margin(this,-1,-2,0,compact?12:22));
+        int height = compact ? 34 : 42;
+        navButton("home","Home",height,() -> navigate(homeRoute(),false));
+        navButton("books","Library",height,() -> navigate(new Route("books","All audiobooks"),false));
+        navButton("series","Series",height,() -> navigate(new Route("series","Explore series"),false));
+        navButton("authors","Authors",height,() -> navigate(new Route("authors","By author"),false));
+        navButton("collections","Collections",height,() -> navigate(new Route("collections","Your collections"),false));
+        navButton("search","Search",height,() -> navigate(new Route("search","Find your next listen"),false));
         View spacer=new View(this); nav.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
-        navButton("Now playing",() -> startActivity(new Intent(this,PlaybackActivity.class)));
-        navButton("Settings",() -> navigate(new Route("settings","Your listening room"),false));
-        scroll=new ScrollView(this); scroll.setClipToPadding(false); scroll.setFillViewport(true); root.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));
-        content=vertical(this); content.setPadding(dp(this,10),0,dp(this,4),dp(this,24)); scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
+        nowPlaying = navButton(null,"Now playing",height,() -> startActivity(new Intent(this,PlaybackActivity.class)));
+        navButton("settings","Settings",height,() -> navigate(new Route("settings","Your listening room"),false));
+        scroll=new ScrollView(this); scroll.setClipToPadding(false); scroll.setFillViewport(true);
+        root.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));
+        content=vertical(this); content.setPadding(dp(this,compact?8:16),0,dp(this,4),dp(this,24)); scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
     }
-    private void navButton(String title,Runnable action) {
-        Button b=button(this,title,action); b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL); b.setTextSize(13); nav.addView(b,margin(this,-1,39,0,5));
+    private Button navButton(String destination,String title,int height,Runnable action) {
+        Button b=button(this,title,Color.TRANSPARENT,action);
+        b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL); b.setTextSize(14);
+        nav.addView(b,margin(this,-1,height,0,3));
+        if (destination!=null) destinations.put(destination,b);
+        return b;
     }
     private void remember() {
         if(route==null || scroll==null) return; route.y=scroll.getScrollY(); View f=getCurrentFocus();
@@ -181,8 +201,14 @@ public final class MainActivity extends Activity {
     private void render() {
         if(route==null) return;
         generation++; focusTargets.clear(); content.removeAllViews();
-        TextView eyebrow=text(this,libraryName.toUpperCase(java.util.Locale.ROOT),11,GOLD); content.addView(eyebrow,margin(this,-1,-2,0,7));
-        TextView title=heading(this,route.title,29); title.setId(R.id.screen_title); content.addView(title,margin(this,-1,-2,0,16));
+        TextView libraryLabel=eyebrow(this,libraryName.toUpperCase(java.util.Locale.ROOT),11,GOLD);
+        content.addView(libraryLabel,margin(this,-1,-2,0,8));
+        int titleSize = getResources().getConfiguration().screenHeightDp < 440 ? 29 : 36;
+        TextView title=heading(this,route.title,titleSize); title.setId(R.id.screen_title); content.addView(title,margin(this,-1,-2,0,16));
+        Route top = history.peekLast();
+        String destination = top == null ? route.kind : top.kind;
+        destinations.forEach((kind, button) -> button.setSelected(kind.equals(destination)));
+        updateNowPlaying();
         switch(route.kind) {
             case "home": loadHome(); break;
             case "books": loadBooks(); break;
@@ -194,6 +220,11 @@ public final class MainActivity extends Activity {
             case "settings": settings(); break;
             default: failure(new IllegalStateException("Unknown page"));
         }
+    }
+
+    private void updateNowPlaying() {
+        PlaybackService playback = PlaybackService.active;
+        if (nowPlaying != null) nowPlaying.setTextColor(playback != null && playback.itemId() != null ? GOLD : TEXT);
     }
     private void loading() { ProgressBar p=new ProgressBar(this); content.addView(p,margin(this,36,36,0,10)); }
     private void removeLoading() { for(int i=content.getChildCount()-1;i>=0;i--) if(content.getChildAt(i) instanceof ProgressBar) content.removeViewAt(i); }
@@ -211,7 +242,7 @@ public final class MainActivity extends Activity {
     }
     private String libPath() { return "/api/libraries/"+ApiClient.enc(libraryId); }
     private void shelf(String title,JSONArray entries,boolean series) {
-        content.addView(heading(this,title,19),margin(this,-1,-2,0,10));
+        content.addView(heading(this,title,21),margin(this,-1,-2,0,10));
         HorizontalScrollView horizontal=new HorizontalScrollView(this); horizontal.setClipToPadding(false); horizontal.setHorizontalScrollBarEnabled(false);
         LinearLayout row=row(this); row.setGravity(Gravity.TOP); row.setPadding(dp(this,3),dp(this,3),dp(this,3),dp(this,8)); horizontal.addView(row);
         for(int i=0;i<entries.length();i++) { JSONObject entry=entries.optJSONObject(i); if(entry==null)continue; row.addView(card(entry,series),margin(this,132,202,12,0)); }
@@ -247,7 +278,8 @@ public final class MainActivity extends Activity {
     }
     private void grid(JSONArray entries,boolean series) {
         if(entries==null||entries.length()==0) { empty("Nothing here yet. Try a different filter or library."); return; }
-        int available=getResources().getDisplayMetrics().widthPixels-dp(this,234);
+        int available = scroll.getWidth() - content.getPaddingStart() - content.getPaddingEnd();
+        if (available <= 0) available = getResources().getDisplayMetrics().widthPixels - dp(this,252);
         int columns=Math.max(2,Math.min(6,available/dp(this,144))); int width=available/columns-dp(this,12);
         GridLayout grid=new GridLayout(this); grid.setColumnCount(columns); grid.setPadding(dp(this,3),dp(this,3),0,dp(this,8));
         for(int i=0;i<entries.length();i++) { JSONObject entry=entries.optJSONObject(i); if(entry==null)continue;
@@ -257,8 +289,8 @@ public final class MainActivity extends Activity {
     private View card(JSONObject entry,boolean series) {
         String id=entry.optString("id"), title=series?entry.optString("name","Untitled series"):meta(entry).optString("title","Untitled audiobook");
         LinearLayout card=vertical(this); focusable(card); card.setPadding(dp(this,6),dp(this,6),dp(this,6),dp(this,7)); card.setContentDescription(title);
-        FrameLayout art=new FrameLayout(this); art.setBackground(shape(0xff34414a,6,0,this));
-        TextView placeholder=heading(this,title,17); placeholder.setGravity(Gravity.CENTER); placeholder.setPadding(dp(this,10),dp(this,8),dp(this,10),dp(this,8)); art.addView(placeholder,new FrameLayout.LayoutParams(-1,-1));
+        FrameLayout art=new FrameLayout(this); art.setBackground(shape(0xff333f46,9,0,this)); art.setClipToOutline(true);
+        TextView placeholder=ellipsis(this,title,16,TEXT,3); placeholder.setGravity(Gravity.CENTER); placeholder.setPadding(dp(this,10),dp(this,8),dp(this,10),dp(this,8)); art.addView(placeholder,new FrameLayout.LayoutParams(-1,-1));
         ImageView image=new ImageView(this); image.setScaleType(ImageView.ScaleType.CENTER_CROP); art.addView(image,new FrameLayout.LayoutParams(-1,-1));
         card.addView(art,new LinearLayout.LayoutParams(-1,0,1));
         String coverId=id;
@@ -318,7 +350,7 @@ public final class MainActivity extends Activity {
     private void detail(JSONObject book) {
         removeLoading(); JSONObject media=object(book,"media"), metadata=meta(book), p=book.optJSONObject("userMediaProgress"); String id=book.optString("id");
         LinearLayout hero=row(this); hero.setGravity(Gravity.TOP);
-        FrameLayout art=new FrameLayout(this); art.setBackground(shape(SURFACE,8,0,this)); ImageView cover=new ImageView(this); cover.setScaleType(ImageView.ScaleType.FIT_CENTER); art.addView(cover,new FrameLayout.LayoutParams(-1,-1)); hero.addView(art,margin(this,174,224,24,0)); images.load(id,cover,600);
+        FrameLayout art=new FrameLayout(this); art.setBackground(shape(SURFACE,14,0,this)); art.setClipToOutline(true); ImageView cover=new ImageView(this); cover.setScaleType(ImageView.ScaleType.FIT_CENTER); art.addView(cover,new FrameLayout.LayoutParams(-1,-1)); hero.addView(art,margin(this,184,224,24,0)); images.load(id,cover,600);
         LinearLayout info=vertical(this); hero.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         String subtitle=metadata.optString("subtitle",""); if(!subtitle.isEmpty()&&!subtitle.equals("null"))info.addView(text(this,subtitle,16,MUTED),margin(this,-1,-2,0,8));
         info.addView(text(this,"By "+author(book),18,TEXT),margin(this,-1,-2,0,8));

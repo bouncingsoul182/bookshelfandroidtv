@@ -6,4 +6,6 @@
     <item type="id" name="screen_title" />
     <item type="id" name="search_query" />
     <item type="id" name="play_book" />
+    <item type="id" name="player_play" />
+    <item type="id" name="player_seek" />
 </resources>

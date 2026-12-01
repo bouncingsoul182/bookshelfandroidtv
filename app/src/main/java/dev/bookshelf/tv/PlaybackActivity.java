@@ -9,6 +9,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
@@ -19,34 +20,52 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.media3.common.util.UnstableApi;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import static dev.bookshelf.tv.TvUi.*;
+
 @UnstableApi
 public final class PlaybackActivity extends Activity {
-    private static final int BACKGROUND = TvUi.BG;
-    private static final int TEXT = TvUi.TEXT;
-    private static final int MUTED = TvUi.MUTED;
-    private static final int ACCENT = TvUi.GOLD;
+    private static final int DEFAULT_ATMOSPHERE = 0xff2d393a;
+    private static final int TRANSPORT_SURFACE = 0x33ffffff;
+    private static final int WARNING = 0xffffb6a8;
+    private static final int SEEK_MAX = 10000;
+    private static final int[] DISABLED = {-android.R.attr.state_enabled};
+    private static final int[] FOCUSED = {android.R.attr.state_focused};
+    private static final int[] PRESSED = {android.R.attr.state_pressed};
+    private static final int[] NORMAL = {};
+    private static final ColorStateList CONTROL_INK = new ColorStateList(
+            new int[][]{DISABLED, FOCUSED, PRESSED, NORMAL}, new int[]{0xff89959f, BG, BG, TEXT});
+    private static final ColorStateList PRIMARY_INK = new ColorStateList(
+            new int[][]{DISABLED, NORMAL}, new int[]{0xff89959f, BG});
+    private static final ColorStateList SEEK_INK = new ColorStateList(
+            new int[][]{DISABLED, FOCUSED, NORMAL}, new int[]{0xff66727b, TEXT, GOLD});
     private static final ExecutorService COVERS = Executors.newFixedThreadPool(2);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable update = this::render;
     private PlaybackService service;
-    private TextView title, author, chapter, elapsed, remaining, state, coverPlaceholder;
-    private ImageView cover;
-    private Button play, rewind, forward, chapters, speed, sleep, retry, bookmarks;
+    private TextView title, author, chapter, elapsed, remaining, status, notice;
+    private ScrollView screen;
+    private ImageView cover, coverPlaceholder;
+    private ImageButton play, rewind, forward;
+    private Button browse, chapters, speed, sleep, retry, bookmarks, stop;
     private SeekBar seek;
     private boolean dragging;
     private boolean started;
@@ -88,85 +107,115 @@ public final class PlaybackActivity extends Activity {
     }
 
     private void buildScreen() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff17253a, BACKGROUND, 0xff101923}));
-        LinearLayout root = column();
-        root.setPadding(dp(28), dp(12), dp(28), dp(12));
-        scroll.addView(root, new ScrollView.LayoutParams(-1, -1));
-        setContentView(scroll);
+        int width = getResources().getConfiguration().screenWidthDp;
+        int height = getResources().getConfiguration().screenHeightDp;
+        boolean compact = height < 440;
+        int side = Math.max(Math.max(20, Math.round(width * 0.05f)), (width - 1120) / 2);
+        int gutter = compact ? 8 : 14;
 
-        LinearLayout header = row();
-        TextView brand = text("BOOKSHELF TV  /  NOW PLAYING", 14, ACCENT);
-        brand.setLetterSpacing(0.14f);
+        screen = new ScrollView(this);
+        screen.setFillViewport(true);
+        screen.setVerticalScrollBarEnabled(false);
+        screen.setBackground(backdrop(DEFAULT_ATMOSPHERE));
+        LinearLayout root = vertical(this);
+        root.setGravity(Gravity.CENTER_VERTICAL);
+        root.setPadding(dp(side), dp(compact ? 10 : 20), dp(side), dp(compact ? 12 : 22));
+        root.setClipChildren(false);
+        screen.addView(root, new ScrollView.LayoutParams(-1, -2));
+        setContentView(screen);
+
+        LinearLayout header = row(this);
+        browse = playerButton("Back", R.drawable.ic_arrow_back, Color.TRANSPARENT, this::finish);
+        browse.setId(View.generateViewId());
+        header.addView(browse, new LinearLayout.LayoutParams(-2, dp(40)));
+        TextView brand = eyebrow(this, "BOOKSHELF TV", 11, MUTED);
+        brand.setGravity(Gravity.END);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        Button browse = button("Back to library", () -> finish());
-        header.addView(browse);
-        root.addView(header, new LinearLayout.LayoutParams(-1, dp(36)));
+        addBelow(root, header, 0);
 
-        LinearLayout content = row();
-        content.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams contentParams = new LinearLayout.LayoutParams(-1, -2);
-        contentParams.topMargin = dp(8);
-        root.addView(content, contentParams);
-
-        android.widget.FrameLayout artwork = new android.widget.FrameLayout(this);
-        artwork.setBackground(shape(0xff243248, 0xff354860, 18));
-        coverPlaceholder = text("B\nBOOKSHELF", 28, ACCENT);
-        coverPlaceholder.setGravity(Gravity.CENTER);
-        coverPlaceholder.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        artwork.addView(coverPlaceholder, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        LinearLayout hero = row(this);
+        hero.setClipChildren(false);
+        addBelow(root, hero, gutter);
+        FrameLayout artwork = new FrameLayout(this);
+        artwork.setBackground(shape(0xff202a31, compact ? 14 : 20, 0, this));
+        artwork.setClipToOutline(true);
+        artwork.setElevation(dp(compact ? 8 : 18));
+        coverPlaceholder = new ImageView(this);
+        coverPlaceholder.setImageResource(R.drawable.ic_headphones);
+        coverPlaceholder.setImageTintList(ColorStateList.valueOf(GOLD));
+        int artworkSize = Math.max(116, Math.min(350, Math.min(width / 3, height - 164)));
+        int mark = dp(artworkSize / 5);
+        artwork.addView(coverPlaceholder, new FrameLayout.LayoutParams(mark, mark, Gravity.CENTER));
         cover = new ImageView(this);
         cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
         cover.setContentDescription("Audiobook cover");
-        artwork.addView(cover, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        content.addView(artwork, new LinearLayout.LayoutParams(dp(176), dp(176)));
+        cover.setVisibility(View.INVISIBLE);
+        artwork.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+        hero.addView(artwork, new LinearLayout.LayoutParams(dp(artworkSize), dp(artworkSize)));
 
-        LinearLayout details = column();
+        LinearLayout details = vertical(this);
+        details.setClipChildren(false);
         LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(0, -2, 1);
-        detailsParams.leftMargin = dp(32);
-        content.addView(details, detailsParams);
-        title = text("Opening your audiobook…", 26, TEXT);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        title.setMaxLines(3);
-        details.addView(title);
-        author = text("", 18, MUTED);
-        paddedTop(author, 8);
-        details.addView(author);
-        chapter = text("", 16, ACCENT);
-        paddedTop(chapter, 10);
-        chapter.setMaxLines(2);
-        details.addView(chapter);
-        state = text("Connecting to your library…", 14, MUTED);
-        paddedTop(state, 8);
-        details.addView(state);
-        retry = button("Retry playback", () -> {
+        detailsParams.setMarginStart(dp(compact ? 24 : 44));
+        hero.addView(details, detailsParams);
+        status = eyebrow(this, "CONNECTING", compact ? 10 : 11, GOLD);
+        details.addView(status);
+        title = ellipsis(this, "Opening your audiobook…", compact ? 30 : 44, TEXT, 2);
+        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        addBelow(details, title, compact ? 4 : 7);
+        author = ellipsis(this, "", compact ? 15 : 20, MUTED, 1);
+        addBelow(details, author, compact ? 3 : 5);
+        chapter = ellipsis(this, "", compact ? 12 : 15, GOLD, 1);
+        addBelow(details, chapter, compact ? 6 : 12);
+        notice = text(this, "", compact ? 12 : 14, MUTED);
+        addBelow(details, notice, 6);
+        for (TextView metadata : new TextView[]{author, chapter, notice}) metadata.setVisibility(View.GONE);
+        retry = playerButton("Retry playback", 0, TRANSPORT_SURFACE, () -> {
             if (service != null) service.retry();
             else launch(getIntent());
         });
+        retry.setId(View.generateViewId());
+        retry.setNextFocusUpId(browse.getId());
+        retry.setNextFocusDownId(R.id.player_seek);
         retry.setVisibility(View.GONE);
-        LinearLayout.LayoutParams retryParams = new LinearLayout.LayoutParams(-2, dp(48));
-        retryParams.topMargin = dp(10);
-        details.addView(retry, retryParams);
+        details.addView(retry, margin(this, -2, 40, 0, 0));
 
+        buildTimeline(details, compact);
+        buildTransport(details, compact);
+        buildOptions(root, compact, width, gutter);
+        browse.setNextFocusDownId(R.id.player_seek);
+        seek.setNextFocusUpId(browse.getId());
+        browse.requestFocus();
+    }
+
+    private void buildTimeline(LinearLayout details, boolean compact) {
         seek = new SeekBar(this);
-        seek.setMax(10000);
-        seek.setProgressTintList(ColorStateList.valueOf(ACCENT));
-        seek.setThumbTintList(ColorStateList.valueOf(ACCENT));
-        seek.setProgressBackgroundTintList(ColorStateList.valueOf(0xff3b4960));
+        seek.setId(R.id.player_seek);
+        seek.setMax(SEEK_MAX);
+        seek.setProgressTintList(SEEK_INK);
+        seek.setProgressBackgroundTintList(ColorStateList.valueOf(0xff64717a));
+        GradientDrawable thumb = shape(Color.WHITE, 10, 0, this);
+        thumb.setSize(dp(compact ? 11 : 13), dp(compact ? 11 : 13));
+        seek.setThumb(thumb);
+        seek.setThumbTintList(SEEK_INK);
         seek.setContentDescription("Book position. Left and right seek thirty seconds.");
-        seek.setBackground(buttonBackground());
-        LinearLayout.LayoutParams seekParams = new LinearLayout.LayoutParams(-1, dp(32));
-        seekParams.topMargin = dp(10);
-        root.addView(seek, seekParams);
+        seek.setDefaultFocusHighlightEnabled(false);
+        StateListDrawable halo = new StateListDrawable();
+        halo.addState(FOCUSED, shape(0x1affffff, 9, GOLD, this));
+        halo.addState(NORMAL, shape(Color.TRANSPARENT, 9, 0, this));
+        seek.setBackground(halo);
+        seek.setPadding(dp(10), 0, dp(10), 0);
+        LinearLayout.LayoutParams seekParams = new LinearLayout.LayoutParams(-1, dp(compact ? 30 : 38));
+        seekParams.topMargin = dp(compact ? 5 : 12);
+        details.addView(seek, seekParams);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (fromUser && service != null) elapsed.setText(time(service.duration() * progress / 10000.0));
+                if (fromUser && service != null) showTimes(service.duration() * progress / SEEK_MAX, service.duration());
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { dragging = true; }
             @Override public void onStopTrackingTouch(SeekBar bar) {
                 dragging = false;
-                if (service != null) service.seek(service.duration() * bar.getProgress() / 10000.0);
+                if (service != null) service.seek(service.duration() * bar.getProgress() / SEEK_MAX);
             }
         });
         seek.setOnKeyListener((view, keyCode, event) -> {
@@ -174,51 +223,57 @@ public final class PlaybackActivity extends Activity {
             if (event.getAction() == KeyEvent.ACTION_DOWN && service != null) service.seekBy(keyCode == KeyEvent.KEYCODE_DPAD_LEFT ? -30 : 30);
             return true;
         });
-        LinearLayout times = row();
-        elapsed = text("0:00", 14, MUTED);
-        remaining = text("", 14, MUTED);
+        LinearLayout times = row(this);
+        times.setPaddingRelative(dp(10), 0, dp(10), 0);
+        elapsed = text(this, "0:00", compact ? 12 : 14, TEXT);
+        remaining = text(this, "", compact ? 12 : 14, MUTED);
+        elapsed.setFontFeatureSettings("tnum");
+        remaining.setFontFeatureSettings("tnum");
         remaining.setGravity(Gravity.END);
         times.addView(elapsed, new LinearLayout.LayoutParams(0, -2, 1));
-        times.addView(remaining, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(times);
+        times.addView(remaining);
+        details.addView(times);
+    }
 
-        LinearLayout transport = row();
+    private void buildTransport(LinearLayout details, boolean compact) {
+        LinearLayout transport = row(this);
         transport.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams transportParams = new LinearLayout.LayoutParams(-1, dp(52));
-        transportParams.topMargin = dp(6);
-        root.addView(transport, transportParams);
-        rewind = button("− 30 sec", () -> { if (service != null) service.seekBy(-30); });
-        play = button("Play", () -> { if (service != null) service.toggle(); });
-        forward = button("+ 30 sec", () -> { if (service != null) service.seekBy(30); });
-        transport.addView(rewind, controlParams(0.9f));
-        transport.addView(play, controlParams(1.2f));
-        transport.addView(forward, controlParams(0.9f));
-        play.setTextSize(21);
-        play.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        play.requestFocus();
-        play.setContentDescription("Play or pause");
-        rewind.setContentDescription("Rewind 30s");
-        forward.setContentDescription("Forward 30s");
+        transport.setClipChildren(false);
+        addBelow(details, transport, compact ? 7 : 13);
+        int secondarySize = dp(compact ? 44 : 54), primarySize = dp(compact ? 56 : 72);
+        rewind = transportButton("Rewind 30s", R.drawable.ic_rewind_30, false, () -> { if (service != null) service.seekBy(-30); });
+        play = transportButton("Play", R.drawable.ic_play_arrow, true, () -> { if (service != null) service.toggle(); });
+        forward = transportButton("Forward 30s", R.drawable.ic_forward_30, false, () -> { if (service != null) service.seekBy(30); });
+        play.setId(R.id.player_play);
+        seek.setNextFocusDownId(R.id.player_play);
+        transport.addView(rewind, new LinearLayout.LayoutParams(secondarySize, secondarySize));
+        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(primarySize, primarySize);
+        playParams.setMarginStart(dp(16));
+        playParams.setMarginEnd(dp(16));
+        transport.addView(play, playParams);
+        transport.addView(forward, new LinearLayout.LayoutParams(secondarySize, secondarySize));
+        for (ImageButton button : new ImageButton[]{play, rewind, forward}) button.setNextFocusUpId(R.id.player_seek);
+    }
 
-        LinearLayout options = row();
-        LinearLayout.LayoutParams optionParams = new LinearLayout.LayoutParams(-1, dp(48));
-        optionParams.topMargin = dp(6);
-        root.addView(options, optionParams);
-        chapters = button("Chapters", this::showChapters);
-        chapters.setContentDescription("Chapters");
-        bookmarks = button("Bookmarks", this::showBookmarks);
-        speed = button("Speed · 1×", this::showSpeeds);
-        sleep = button("Sleep · Off", this::showSleep);
-        Button stop = button("Stop playback", () -> { if (service != null) service.stopPlayback(); finish(); });
-        options.addView(chapters, controlParams(1));
-        options.addView(bookmarks, controlParams(1));
-        options.addView(speed, controlParams(1));
-        options.addView(sleep, controlParams(1));
-        options.addView(stop, controlParams(1));
-        TextView hint = text("D-pad to navigate • OK to select • Back keeps your book playing", 12, MUTED);
-        hint.setGravity(Gravity.CENTER);
-        paddedTop(hint, 6);
-        root.addView(hint);
+    private void buildOptions(LinearLayout root, boolean compact, int width, int gutter) {
+        LinearLayout options = row(this);
+        options.setPadding(0, dp(gutter), 0, 0);
+        addBelow(root, options, 0);
+        boolean showIcons = width >= 760;
+        chapters = playerButton("Chapters", showIcons ? R.drawable.ic_chapters : 0, TRANSPORT_SURFACE, this::showChapters);
+        bookmarks = playerButton("Bookmarks", showIcons ? R.drawable.ic_bookmark_outline : 0, TRANSPORT_SURFACE, this::showBookmarks);
+        speed = playerButton("Speed · 1×", showIcons ? R.drawable.ic_speed : 0, TRANSPORT_SURFACE, this::showSpeeds);
+        sleep = playerButton("Sleep · Off", showIcons ? R.drawable.ic_sleep : 0, TRANSPORT_SURFACE, this::showSleep);
+        stop = playerButton("Stop playback", showIcons ? R.drawable.ic_stop : 0, TRANSPORT_SURFACE, () -> {
+            if (service != null) service.stopPlayback();
+            finish();
+        });
+        stop.setContentDescription("Stop playback");
+        for (Button button : new Button[]{chapters, bookmarks, speed, sleep, stop}) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(compact ? 40 : 48), 1);
+            if (options.getChildCount() > 0) params.setMarginStart(dp(compact ? 6 : 10));
+            options.addView(button, params);
+        }
     }
 
     private final Runnable connect = new Runnable() {
@@ -252,60 +307,107 @@ public final class PlaybackActivity extends Activity {
     private void render() {
         if (!started) return;
         boolean ready = service != null && service.isReady();
-        play.setEnabled(service != null && !service.isLoading());
+        boolean loading = service != null && service.isLoading();
+        String problem = service == null ? null : service.error();
+        JSONArray list = service != null ? service.chapters() : null;
+        stop.setEnabled(service != null && service.itemId() != null);
+        play.setEnabled(ready || problem != null);
         rewind.setEnabled(ready);
         forward.setEnabled(ready);
         seek.setEnabled(ready);
-        chapters.setEnabled(ready && service.chapters().length() > 0);
+        chapters.setEnabled(ready && list.length() > 0);
         speed.setEnabled(ready);
         sleep.setEnabled(ready);
+        bookmarks.setEnabled(ready);
         if (service == null) {
-            label(title, "Your listening space");
-            label(author, "Choose an audiobook from your library to begin.");
-            label(state, launchError != null ? launchError : "Waiting for playback…");
-            retry.setVisibility(launchError != null ? View.VISIBLE : View.GONE);
+            boolean opening = launchError == null && coverId == null && getIntent().hasExtra("itemId");
+            label(status, launchError != null ? "PLAYBACK UNAVAILABLE" : opening ? "CONNECTING" : "STANDBY");
+            label(title, launchError != null ? "Couldn’t start playback" : opening ? "Opening your audiobook…" : "Nothing playing");
+            optionalLabel(author, opening ? "" : "Pick an audiobook from your library when you’re ready.");
+            optionalLabel(chapter, "");
+            showNotice(launchError, launchError != null);
+            seek.setProgress(0);
+            showTimes(0, 0);
+            setPlaybackAction("Play", R.drawable.ic_play_arrow);
+            label(speed, "Speed · 1×");
+            label(sleep, "Sleep · Off");
+            if (coverId != null) loadCover(null);
             return;
         }
         label(title, service.title());
-        label(author, service.author());
-        String problem = service.error();
-        label(state, problem != null ? problem : service.isLoading() ? "Buffering audio…"
-                : service.syncMessage() != null ? service.syncMessage()
-                : service.isEnded() ? "Book complete" : service.isPlaying() ? "Playing • progress syncs automatically" : "Paused");
-        state.setTextColor(problem == null ? MUTED : 0xffffb6a8);
-        retry.setVisibility(problem == null ? View.GONE : View.VISIBLE);
-        label(play, service.isEnded() ? "Play again" : service.isPlaying() ? "Pause" : "Play");
-        bookmarks.setEnabled(ready);
-        if (ready && play.isEnabled() && focusWhenReady) {
-            focusWhenReady = false;
-            play.requestFocus();
+        optionalLabel(author, service.author());
+        boolean playing = service.isPlaying();
+        boolean ended = service.isEnded();
+        label(status, problem != null ? "PLAYBACK INTERRUPTED" : loading ? "BUFFERING"
+                : ended ? "BOOK COMPLETE" : playing ? "NOW PLAYING" : "PAUSED");
+        showNotice(problem != null ? problem : service.syncMessage(), problem != null);
+        if (ended) setPlaybackAction("Play again", R.drawable.ic_replay);
+        else if (playing || (loading && service.intendsPlayback())) setPlaybackAction("Pause", R.drawable.ic_pause);
+        else setPlaybackAction("Play", R.drawable.ic_play_arrow);
+        if (ready && problem == null && focusWhenReady) {
+            View focused = getCurrentFocus();
+            focusWhenReady = (focused == browse || focused == null) && !play.requestFocus();
         }
         double position = service.position(), duration = service.duration();
         if (!dragging) {
-            seek.setProgress(duration > 0 ? (int) Math.round(Math.min(1, position / duration) * 10000) : 0);
-            label(elapsed, time(position));
+            seek.setProgress(duration > 0 ? (int) Math.round(Math.min(1, position / duration) * SEEK_MAX) : 0);
+            showTimes(position, duration);
         }
-        label(remaining, time(duration) + "  ·  −" + time(Math.max(0, duration - position)) + " remaining");
-        label(speed, "Speed · " + String.format(Locale.US, "%s×", service.speed()));
-        label(sleep, service.sleepRemainingMs() > 0 ? "Sleep · " + (int) Math.ceil(service.sleepRemainingMs() / 60000.0) + " min" : "Sleep · Off");
-        JSONArray list = service.chapters();
+        float rate = service.speed();
+        label(speed, "Speed · " + (rate == 1f ? "1" : Float.toString(rate)) + "×");
+        long sleepMs = service.sleepRemainingMs();
+        label(sleep, sleepMs > 0 ? "Sleep · " + ((sleepMs + 59_999) / 60_000) + " min" : "Sleep · Off");
         String current = "";
-        for (int i = 0; i < list.length(); i++) {
+        for (int i = list.length() - 1; i >= 0; i--) {
             JSONObject entry = list.optJSONObject(i);
-            if (entry != null && entry.optDouble("start", 0) <= position) current = "CHAPTER " + (i + 1) + "  ·  " + entry.optString("title", "Chapter " + (i + 1));
+            if (entry == null || entry.optDouble("start", 0) > position) continue;
+            String number = "Chapter " + (i + 1);
+            String name = entry.optString("title");
+            current = name.trim().isEmpty() || name.equalsIgnoreCase(number) ? number : number + "  ·  " + name;
+            break;
         }
-        label(chapter, current);
-        if (service.itemId() != null && !service.itemId().equals(coverId)) loadCover(service.itemId());
+        optionalLabel(chapter, current);
+        if (!Objects.equals(service.itemId(), coverId)) loadCover(service.itemId());
     }
 
     private static void label(TextView view, String value) {
         if (!value.contentEquals(view.getText())) view.setText(value);
     }
 
+    private static void optionalLabel(TextView view, String value) {
+        label(view, value);
+        view.setVisibility(value.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void showNotice(String message, boolean canRetry) {
+        optionalLabel(notice, message == null ? "" : message);
+        notice.setTextColor(canRetry ? WARNING : MUTED);
+        int visibility = canRetry ? View.VISIBLE : View.GONE;
+        if (retry.getVisibility() != visibility) {
+            retry.setVisibility(visibility);
+            browse.setNextFocusDownId(canRetry ? retry.getId() : R.id.player_seek);
+            seek.setNextFocusUpId(canRetry ? retry.getId() : browse.getId());
+        }
+    }
+
+    private void setPlaybackAction(String description, int icon) {
+        if (description.contentEquals(play.getContentDescription())) return;
+        play.setContentDescription(description);
+        play.setImageResource(icon);
+    }
+
+    private void showTimes(double position, double duration) {
+        label(elapsed, duration > 0 ? time(position) + "  /  " + time(duration) : "0:00");
+        label(remaining, duration > 0 ? time(duration - position) + " left" : "");
+    }
+
     private void loadCover(String item) {
         coverId = item;
         cover.setImageDrawable(null);
+        cover.setVisibility(View.INVISIBLE);
         coverPlaceholder.setVisibility(View.VISIBLE);
+        screen.setBackground(backdrop(DEFAULT_ATMOSPHERE));
+        if (item == null) return;
         ApiClient api = ApiClient.get(getApplicationContext());
         WeakReference<PlaybackActivity> target = new WeakReference<>(this);
         COVERS.execute(() -> {
@@ -315,13 +417,35 @@ public final class PlaybackActivity extends Activity {
                 image = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
             } catch (IOException ignored) { /* The title remains visible when artwork is unavailable. */ }
             Bitmap result = image;
+            int atmosphere = result == null ? DEFAULT_ATMOSPHERE : coverAtmosphere(result);
             new Handler(Looper.getMainLooper()).post(() -> {
                 PlaybackActivity activity = target.get();
                 if (activity == null || activity.isDestroyed() || !item.equals(activity.coverId) || result == null) return;
                 activity.cover.setImageBitmap(result);
+                activity.cover.setVisibility(View.VISIBLE);
                 activity.coverPlaceholder.setVisibility(View.GONE);
+                activity.screen.setBackground(backdrop(atmosphere));
             });
         });
+    }
+
+    private static int coverAtmosphere(Bitmap image) {
+        int red = 0, green = 0, blue = 0, total = 0;
+        // Bias a small sampling grid toward colorful pixels, then darken for legible controls.
+        for (int y = 1; y < 10; y += 2) {
+            for (int x = 1; x < 10; x += 2) {
+                int pixel = image.getPixel(image.getWidth() * x / 10, image.getHeight() * y / 10);
+                if (Color.alpha(pixel) < 128) continue;
+                int r = Color.red(pixel), g = Color.green(pixel), b = Color.blue(pixel);
+                int weight = 8 + Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+                red += r * weight;
+                green += g * weight;
+                blue += b * weight;
+                total += weight;
+            }
+        }
+        if (total == 0) return DEFAULT_ATMOSPHERE;
+        return ColorUtils.blendARGB(0xff22282d, Color.rgb(red / total, green / total, blue / total), 0.27f);
     }
 
     private void showChapters() {
@@ -462,36 +586,68 @@ public final class PlaybackActivity extends Activity {
         service.seek(target);
     }
 
-    private LinearLayout column() { LinearLayout layout = new LinearLayout(this); layout.setOrientation(LinearLayout.VERTICAL); return layout; }
-    private LinearLayout row() { LinearLayout layout = new LinearLayout(this); layout.setOrientation(LinearLayout.HORIZONTAL); layout.setGravity(Gravity.CENTER_VERTICAL); return layout; }
-    private TextView text(String value, int size, int color) { TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(color); return view; }
-    private void paddedTop(View view, int amount) { view.setPadding(0, dp(amount), 0, 0); }
-    private LinearLayout.LayoutParams controlParams(float weight) { LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, weight); params.setMargins(dp(5), dp(3), dp(5), dp(3)); return params; }
-    private Button button(String label, Runnable action) {
-        Button view = new Button(this);
-        view.setText(label);
-        view.setTextSize(15);
-        view.setContentDescription(label);
-        view.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}}, new int[]{0xff66758b, 0xff071b22, TEXT}));
-        view.setAllCaps(false);
-        view.setPadding(dp(16), dp(4), dp(16), dp(4));
-        view.setMinHeight(dp(44));
-        view.setMinimumHeight(dp(44));
-        view.setBackground(buttonBackground());
+    private void addBelow(LinearLayout parent, View view, int gap) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(gap);
+        parent.addView(view, params);
+    }
+
+    private Button playerButton(String label, int icon, int surface, Runnable action) {
+        Button button = new Button(this);
+        styleControl(button, surface, false);
+        button.setText(label);
+        button.setTextSize(13);
+        button.setTextColor(CONTROL_INK);
+        button.setAllCaps(false);
+        button.setSingleLine(true);
+        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        button.setGravity(Gravity.CENTER);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setPadding(dp(8), 0, dp(8), 0);
+        if (icon != 0) {
+            Drawable glyph = getDrawable(icon);
+            glyph.setBounds(0, 0, dp(17), dp(17));
+            button.setCompoundDrawablesRelative(glyph, null, null, null);
+            button.setCompoundDrawableTintList(CONTROL_INK);
+            button.setCompoundDrawablePadding(dp(6));
+        }
+        button.setOnClickListener(view -> action.run());
+        return button;
+    }
+
+    private ImageButton transportButton(String label, int icon, boolean primary, Runnable action) {
+        ImageButton button = new ImageButton(this);
+        styleControl(button, primary ? GOLD : TRANSPORT_SURFACE, true);
+        button.setContentDescription(label);
+        button.setImageResource(icon);
+        button.setImageTintList(primary ? PRIMARY_INK : CONTROL_INK);
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int inset = dp(primary ? 13 : 10);
+        button.setPadding(inset, inset, inset, inset);
+        button.setOnFocusChangeListener((view, focused) -> {
+            float scale = focused ? 1.09f : 1f;
+            view.animate().scaleX(scale).scaleY(scale).setDuration(130).start();
+        });
+        button.setOnClickListener(view -> action.run());
+        return button;
+    }
+
+    private void styleControl(View view, int surface, boolean circular) {
+        int radius = circular ? 48 : 13;
+        StateListDrawable states = new StateListDrawable();
+        states.addState(DISABLED, shape(0xff273139, radius, 0, this));
+        states.addState(FOCUSED, shape(TEXT, radius, 0, this));
+        states.addState(PRESSED, shape(GOLD, radius, 0, this));
+        states.addState(NORMAL, shape(surface, radius, 0, this));
+        view.setDefaultFocusHighlightEnabled(false);
+        view.setStateListAnimator(null);
+        view.setBackgroundTintList(null);
+        view.setBackground(states);
         view.setFocusable(true);
-        view.setOnClickListener(clicked -> action.run());
-        return view;
     }
-    private StateListDrawable buttonBackground() {
-        StateListDrawable drawable = new StateListDrawable();
-        drawable.addState(new int[]{android.R.attr.state_focused}, shape(ACCENT, Color.WHITE, 10));
-        drawable.addState(new int[]{android.R.attr.state_pressed}, shape(0xff4bbfa9, Color.WHITE, 10));
-        drawable.addState(new int[]{-android.R.attr.state_enabled}, shape(0xff182237, 0xff23324a, 10));
-        drawable.addState(new int[]{}, shape(0xff25344c, 0xff4a607d, 10));
-        return drawable;
-    }
-    private GradientDrawable shape(int fill, int stroke, int radius) { GradientDrawable drawable = new GradientDrawable(); drawable.setColor(fill); drawable.setCornerRadius(dp(radius)); drawable.setStroke(dp(2), stroke); return drawable; }
-    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    private int dp(int value) { return TvUi.dp(this, value); }
     static String time(double seconds) {
         long total = Math.max(0, (long) seconds);
         long hours = total / 3600, minutes = total / 60 % 60, rest = total % 60;

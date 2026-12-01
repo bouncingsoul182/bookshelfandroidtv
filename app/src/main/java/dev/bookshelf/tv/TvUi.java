@@ -1,7 +1,6 @@
 package dev.bookshelf.tv;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -13,41 +12,56 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 final class TvUi {
-    static final int BG = Color.rgb(16, 24, 32);
-    static final int SURFACE = Color.rgb(28, 39, 49);
-    static final int GOLD = Color.rgb(233, 186, 115);
-    static final int TEXT = Color.rgb(242, 242, 235);
-    static final int MUTED = Color.rgb(163, 177, 187);
+    static final int BG = 0xff101519;
+    static final int SURFACE = 0xff20282e;
+    static final int GOLD = 0xfff2c58c;
+    static final int TEXT = 0xfff8f5ef;
+    static final int MUTED = 0xffb4c0c8;
 
     static int dp(Context c, float n) { return Math.round(n * c.getResources().getDisplayMetrics().density); }
+    static GradientDrawable backdrop(int highlight) {
+        return new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{highlight, BG, 0xff0a1014});
+    }
     static GradientDrawable shape(int color, float radius, int stroke, Context c) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color); d.setCornerRadius(dp(c, radius));
         if (stroke != 0) d.setStroke(dp(c, 2), stroke);
         return d;
     }
-    static void focusable(View view) {
+    static void focusable(View view) { focusable(view, SURFACE); }
+    static void focusable(View view, int surface) {
         Context c = view.getContext();
         StateListDrawable states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_focused}, shape(Color.rgb(63, 63, 54), 9, GOLD, c));
-        states.addState(new int[]{android.R.attr.state_pressed}, shape(Color.rgb(63, 63, 54), 9, GOLD, c));
-        states.addState(new int[]{}, shape(SURFACE, 9, 0, c));
+        states.addState(new int[]{-android.R.attr.state_enabled}, shape(0xff191f24, 12, 0, c));
+        states.addState(new int[]{android.R.attr.state_focused}, shape(0xff42382e, 12, GOLD, c));
+        states.addState(new int[]{android.R.attr.state_pressed}, shape(0xff42382e, 12, GOLD, c));
+        states.addState(new int[]{android.R.attr.state_selected}, shape(0xff2c343b, 12, 0, c));
+        states.addState(new int[]{}, shape(surface, 12, 0, c));
+        view.setDefaultFocusHighlightEnabled(false);
         view.setBackground(states);
         view.setFocusable(true); view.setClickable(true);
-        view.setElevation(dp(c, 2));
     }
     static TextView text(Context c, String value, int size, int color) {
         TextView t = new TextView(c); t.setText(value); t.setTextSize(size); t.setTextColor(color);
         t.setFontFeatureSettings("kern");
+        t.setIncludeFontPadding(false);
         return t;
     }
     static TextView heading(Context c, String value, int size) {
         TextView t = text(c, value, size, TEXT); t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); return t;
     }
-    static Button button(Context c, String value, Runnable action) {
+    static TextView eyebrow(Context c, String value, int size, int color) {
+        TextView t = text(c, value, size, color);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setLetterSpacing(0.15f);
+        return t;
+    }
+    static Button button(Context c, String value, Runnable action) { return button(c, value, SURFACE, action); }
+    static Button button(Context c, String value, int surface, Runnable action) {
         Button b = new Button(c); b.setText(value); b.setTextColor(TEXT); b.setTextSize(14);
-        b.setAllCaps(false); b.setGravity(Gravity.CENTER); b.setMinHeight(dp(c, 44)); b.setMinimumHeight(dp(c,44));
-        b.setPadding(dp(c, 16), dp(c, 6), dp(c, 16), dp(c, 6)); focusable(b);
+        b.setAllCaps(false); b.setGravity(Gravity.CENTER); b.setMinHeight(dp(c, 44)); b.setMinimumHeight(dp(c, 44));
+        b.setStateListAnimator(null); b.setBackgroundTintList(null);
+        b.setPadding(dp(c, 16), dp(c, 6), dp(c, 16), dp(c, 6)); focusable(b, surface);
         b.setOnClickListener(v -> action.run());
         return b;
     }
