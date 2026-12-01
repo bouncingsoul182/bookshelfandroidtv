@@ -86,7 +86,7 @@ public final class PlaybackService extends MediaSessionService {
                 .setNotificationId(NOTIFICATION).setChannelId(CHANNEL).build();
         provider.setSmallIcon(R.drawable.ic_notification);
         setMediaNotificationProvider(provider);
-        OkHttpDataSource.Factory http = new OkHttpDataSource.Factory(api.http()).setUserAgent("BookshelfTV/1.0");
+        OkHttpDataSource.Factory http = new OkHttpDataSource.Factory(api.http()).setUserAgent("BookshelfTV/" + BuildConfig.VERSION_NAME);
         player = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
@@ -206,7 +206,7 @@ public final class PlaybackService extends MediaSessionService {
                                 .put("audio/mpeg").put("audio/mp4").put("audio/aac").put("audio/ogg")
                                 .put("audio/opus").put("audio/flac").put("audio/x-flac").put("audio/wav"),
                         "deviceInfo", ApiClient.json("deviceId", api.deviceId(), "clientName", "Bookshelf TV",
-                                "clientVersion", "1.0", "manufacturer", android.os.Build.MANUFACTURER,
+                                "clientVersion", BuildConfig.VERSION_NAME, "manufacturer", android.os.Build.MANUFACTURER,
                                 "model", android.os.Build.MODEL, "sdkVersion", android.os.Build.VERSION.SDK_INT)));
                 JSONObject response = result;
                 double resume = pending >= 0 ? pending : response.optDouble("currentTime", response.optDouble("startTime", 0));

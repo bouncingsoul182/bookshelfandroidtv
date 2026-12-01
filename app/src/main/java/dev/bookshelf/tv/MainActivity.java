@@ -390,7 +390,7 @@ public final class MainActivity extends Activity {
             PlaybackService.shutdown(this); generation++; content.removeAllViews(); content.addView(text(this,"Signing out…",20,TEXT));
             request(() -> {try {api.logout();} finally {api.clearSession();}return true;},ignored -> loginScreen(),e -> loginScreen());
         }).setNegativeButton("Cancel",null).show()),margin(this,-1,46,0,20));
-        content.addView(text(this,"Remote controls\nD-pad: navigate · OK: select · Back: return\nMedia play/pause and rewind/fast-forward work during playback.\n\nBookshelf TV 1.0 · Independent Audiobookshelf client\nStreaming requires a connection to your Audiobookshelf server.",14,MUTED)); restoreFocus();
+        content.addView(text(this,"Remote controls\nD-pad: navigate · OK: select · Back: return\nMedia play/pause and rewind/fast-forward work during playback.\n\nBookshelf TV "+BuildConfig.VERSION_NAME+" · Independent Audiobookshelf client\nStreaming requires a connection to your Audiobookshelf server.",14,MUTED)); restoreFocus();
     }
     private void register(String key,View view) {String unique=key;int index=1;while(focusTargets.containsKey(unique))unique=key+"#"+index++;focusTargets.put(unique,view);}
     private void restoreFocus() { content.post(() -> {if(destroyed||route==null)return;View target=focusTargets.get(route.focus);if(target==null&&!focusTargets.isEmpty())for(int i=0;i<content.getChildCount()&&target==null;i++)target=firstFocusable(content.getChildAt(i));if(target!=null)target.requestFocus();scroll.post(() -> scroll.scrollTo(0,route==null?0:route.y));}); }

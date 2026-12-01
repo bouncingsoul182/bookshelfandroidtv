@@ -15,6 +15,13 @@ Enable developer options and network/USB debugging on the TV first. Open **Books
 
 Use HTTPS with a trusted certificate. Explicit HTTP addresses are supported for local networks but transmit credentials and audio unencrypted. Self-signed TLS certificates are not bypassed. Passwords are never saved; session tokens are encrypted using Android Keystore, excluded from backups, and refreshed when the server supports refresh tokens.
 
+### Test on an Android TV emulator
+
+1. Download the APK from [GitHub Releases](https://github.com/bouncingsoul182/bookshelfandroidtv/releases).
+2. In [Android Studio](https://developer.android.com/studio), open **Device Manager → Create device → TV**. Choose an Android TV or Google TV image (API 26 or later; use `x86_64` on an Intel or AMD PC). Start the virtual TV.
+3. Drag the APK onto the emulator window to install it. Open **Bookshelf TV** from the emulator’s apps list. Use the emulator’s D-pad or the keyboard arrows and Enter.
+4. Enter your usual Audiobookshelf URL for a remote server. If Audiobookshelf is running on the same PC and normally opens at `http://localhost:13378`, use `http://10.0.2.2:13378` in the emulator instead. Use your server’s actual port and include any reverse-proxy subpath.
+
 ## Use with a remote
 
 - **D-pad / OK:** move focus and select; highlighted borders identify focus.
