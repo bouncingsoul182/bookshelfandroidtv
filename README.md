@@ -18,9 +18,9 @@ Use HTTPS with a trusted certificate. Explicit HTTP addresses are supported for 
 ### Test on an Android TV emulator
 
 1. Download the APK from [GitHub Releases](https://github.com/bouncingsoul182/bookshelfandroidtv/releases).
-2. In [Android Studio](https://developer.android.com/studio), open **Device Manager → Create device → TV**. Choose an Android TV or Google TV image (API 26 or later; use `x86_64` on an Intel or AMD PC). Start the virtual TV.
+2. In [Android Studio](https://developer.android.com/studio), open **More Actions → Virtual Device Manager → Create device → TV**. Choose an Android TV or Google TV image (API 26 or later). Use `arm64-v8a` on an Apple silicon Mac or `x86_64` on an Intel Mac or PC. Start the virtual TV.
 3. Drag the APK onto the emulator window to install it. Open **Bookshelf TV** from the emulator’s apps list. Use the emulator’s D-pad or the keyboard arrows and Enter.
-4. Enter your usual Audiobookshelf URL for a remote server. If Audiobookshelf is running on the same PC and normally opens at `http://localhost:13378`, use `http://10.0.2.2:13378` in the emulator instead. Use your server’s actual port and include any reverse-proxy subpath.
+4. Enter your usual Audiobookshelf URL for a remote server. If Audiobookshelf is running on the same computer and normally opens at `http://localhost:13378`, use `http://10.0.2.2:13378` in the emulator instead. Use your server’s actual port and include any reverse-proxy subpath.
 
 ## Use with a remote
 
